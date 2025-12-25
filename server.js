@@ -7,9 +7,14 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import helmet from 'helmet';
+import dotenv from 'dotenv';
+import connectDB from './src/db/connect.js';
 import taskRouter from './src/routes/taskRoutes.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 import { securityHeaders } from './src/middleware/security.js';
+
+// Load environment variables
+dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -68,13 +73,26 @@ app.use((req, res) => {
 // Error handling middleware (must be last)
 app.use(errorHandler);
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`🚀 TaskFlow API running on port ${PORT}`);
-    console.log(`📍 Health check: http://localhost:${PORT}/health`);
-    console.log(`📍 API endpoint: http://localhost:${PORT}/api/tasks`);
-    console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-});
+// Connect to database and start server
+const startServer = async () => {
+    try {
+        // Connect to MongoDB
+        await connectDB();
+        
+        // Start server
+        app.listen(PORT, () => {
+            console.log(`🚀 TaskFlow API running on port ${PORT}`);
+            console.log(`📍 Health check: http://localhost:${PORT}/health`);
+            console.log(`📍 API endpoint: http://localhost:${PORT}/api/tasks`);
+            console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+        });
+    } catch (error) {
+        console.error('Failed to start server:', error);
+        process.exit(1);
+    }
+};
+
+startServer();
 
 // Graceful shutdown
 process.on('SIGTERM', () => {

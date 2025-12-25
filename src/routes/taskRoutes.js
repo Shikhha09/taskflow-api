@@ -9,17 +9,27 @@ import {
     getTaskById,
     createTask,
     updateTask,
-    deleteTask
+    deleteTask,
+    searchTasks,
+    getPaginatedTasks
 } from '../controllers/taskController.js';
 
 const router = Router();
 
 /**
+ * @route   GET /api/tasks/search
+ * @desc    Search tasks by text
+ * @access  Public
+ * NOTE: Must be before /:id route to avoid matching "search" as an ID
+ */
+router.get('/search', searchTasks);
+
+/**
  * @route   GET /api/tasks
- * @desc    Get all tasks
+ * @desc    Get all tasks (with optional pagination and filtering)
  * @access  Public
  */
-router.get('/', getTasks);
+router.get('/', getPaginatedTasks);
 
 /**
  * @route   GET /api/tasks/:id

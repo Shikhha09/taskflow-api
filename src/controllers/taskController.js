@@ -1,31 +1,66 @@
 /**
  * Task Controller
- * Handles all business logic for task operations
+ * Handles all business logic for task operations using MongoDB
  */
 
-import { findTaskIndex, validateTaskData } from '../utils/taskUtils.js';
+import Task from '../models/Task.js';
 
-// In-memory data store (temporary - will be replaced with database)
-let tasks = [];
-let currentId = 1;
+/**
+ * Handle database errors
+ * @param {Object} res - Express response object
+ * @param {Error} error - Error object
+ */
+const handleDBError = (res, error) => {
+    console.error('Database Error:', error);
+    
+    if (error.name === 'ValidationError') {
+        const messages = Object.values(error.errors).map(err => err.message);
+        return res.status(400).json({
+            success: false,
+            error: messages.join(', ')
+        });
+    }
+    
+    if (error.name === 'CastError') {
+        return res.status(400).json({
+            success: false,
+            error: 'Invalid task ID format'
+        });
+    }
+    
+    res.status(500).json({
+        success: false,
+        error: 'Database operation failed',
+        message: process.env.NODE_ENV === 'development' ? error.message : undefined
+    });
+};
 
 /**
  * Get all tasks
  * GET /api/tasks
  */
-export const getTasks = (req, res) => {
+export const getTasks = async (req, res) => {
     try {
+        const { completed, sort = '-createdAt' } = req.query;
+        
+        // Build query
+        const query = {};
+        if (completed !== undefined) {
+            query.completed = completed === 'true';
+        }
+        
+        // Execute query with sorting
+        const tasks = await Task.find(query)
+            .sort(sort)
+            .lean();
+        
         res.status(200).json({
             success: true,
             count: tasks.length,
             data: tasks
         });
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            error: 'Failed to retrieve tasks',
-            message: error.message
-        });
+        handleDBError(res, error);
     }
 };
 
@@ -33,20 +68,11 @@ export const getTasks = (req, res) => {
  * Get single task by ID
  * GET /api/tasks/:id
  */
-export const getTaskById = (req, res) => {
+export const getTaskById = async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const task = await Task.findById(req.params.id);
         
-        if (isNaN(id)) {
-            return res.status(400).json({
-                success: false,
-                error: 'Invalid task ID'
-            });
-        }
-        
-        const taskIndex = findTaskIndex(tasks, id);
-        
-        if (taskIndex === -1) {
+        if (!task) {
             return res.status(404).json({
                 success: false,
                 error: 'Task not found'
@@ -55,14 +81,10 @@ export const getTaskById = (req, res) => {
         
         res.status(200).json({
             success: true,
-            data: tasks[taskIndex]
+            data: task
         });
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            error: 'Failed to retrieve task',
-            message: error.message
-        });
+        handleDBError(res, error);
     }
 };
 
@@ -70,40 +92,20 @@ export const getTaskById = (req, res) => {
  * Create new task
  * POST /api/tasks
  */
-export const createTask = (req, res) => {
+export const createTask = async (req, res) => {
     try {
         const { text } = req.body;
         
-        // Validation
-        const validation = validateTaskData({ text });
-        if (!validation.isValid) {
-            return res.status(400).json({
-                success: false,
-                error: validation.error
-            });
-        }
-        
-        // Create new task
-        const newTask = {
-            id: currentId++,
-            text: text.trim(),
-            completed: false,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-        };
-        
-        tasks.push(newTask);
+        // Validation is handled by Mongoose schema
+        const task = new Task({ text });
+        const savedTask = await task.save();
         
         res.status(201).json({
             success: true,
-            data: newTask
+            data: savedTask
         });
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            error: 'Failed to create task',
-            message: error.message
-        });
+        handleDBError(res, error);
     }
 };
 
@@ -111,59 +113,42 @@ export const createTask = (req, res) => {
  * Update existing task
  * PUT /api/tasks/:id
  */
-export const updateTask = (req, res) => {
+export const updateTask = async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const { text, completed } = req.body;
+        const updateData = {};
         
-        if (isNaN(id)) {
-            return res.status(400).json({
-                success: false,
-                error: 'Invalid task ID'
-            });
+        // Only include fields that are provided
+        if (text !== undefined) {
+            updateData.text = text;
+        }
+        if (completed !== undefined) {
+            updateData.completed = completed;
         }
         
-        const taskIndex = findTaskIndex(tasks, id);
+        // Update task with validators
+        const task = await Task.findByIdAndUpdate(
+            req.params.id,
+            updateData,
+            { 
+                new: true, // Return updated document
+                runValidators: true // Run schema validators
+            }
+        );
         
-        if (taskIndex === -1) {
+        if (!task) {
             return res.status(404).json({
                 success: false,
                 error: 'Task not found'
             });
         }
         
-        const { text, completed } = req.body;
-        
-        // Validate if text is provided
-        if (text !== undefined) {
-            const validation = validateTaskData({ text });
-            if (!validation.isValid) {
-                return res.status(400).json({
-                    success: false,
-                    error: validation.error
-                });
-            }
-        }
-        
-        // Update task
-        const updatedTask = {
-            ...tasks[taskIndex],
-            ...(text !== undefined && { text: text.trim() }),
-            ...(completed !== undefined && { completed: Boolean(completed) }),
-            updatedAt: new Date().toISOString()
-        };
-        
-        tasks[taskIndex] = updatedTask;
-        
         res.status(200).json({
             success: true,
-            data: updatedTask
+            data: task
         });
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            error: 'Failed to update task',
-            message: error.message
-        });
+        handleDBError(res, error);
     }
 };
 
@@ -171,21 +156,11 @@ export const updateTask = (req, res) => {
  * Delete task
  * DELETE /api/tasks/:id
  */
-export const deleteTask = (req, res) => {
+export const deleteTask = async (req, res) => {
     try {
-        const id = parseInt(req.params.id);
+        const task = await Task.findByIdAndDelete(req.params.id);
         
-        if (isNaN(id)) {
-            return res.status(400).json({
-                success: false,
-                error: 'Invalid task ID'
-            });
-        }
-        
-        const initialLength = tasks.length;
-        tasks = tasks.filter(task => task.id !== id);
-        
-        if (tasks.length === initialLength) {
+        if (!task) {
             return res.status(404).json({
                 success: false,
                 error: 'Task not found'
@@ -194,11 +169,102 @@ export const deleteTask = (req, res) => {
         
         res.status(204).end();
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            error: 'Failed to delete task',
-            message: error.message
+        handleDBError(res, error);
+    }
+};
+
+/**
+ * Search tasks by text (bonus feature)
+ * GET /api/tasks/search?q=query
+ */
+export const searchTasks = async (req, res) => {
+    try {
+        const { q } = req.query;
+        
+        if (!q || q.trim() === '') {
+            return res.status(400).json({
+                success: false,
+                error: 'Search query is required'
+            });
+        }
+        
+        // Text search using MongoDB text index
+        const tasks = await Task.find(
+            { $text: { $search: q } },
+            { score: { $meta: 'textScore' } }
+        )
+        .sort({ score: { $meta: 'textScore' } })
+        .limit(50);
+        
+        res.status(200).json({
+            success: true,
+            count: tasks.length,
+            data: tasks
         });
+    } catch (error) {
+        // If text index doesn't exist, fall back to regex search
+        if (error.message.includes('text index')) {
+            try {
+                const tasks = await Task.find({
+                    text: { $regex: req.query.q, $options: 'i' }
+                }).limit(50);
+                
+                return res.status(200).json({
+                    success: true,
+                    count: tasks.length,
+                    data: tasks
+                });
+            } catch (fallbackError) {
+                handleDBError(res, fallbackError);
+            }
+        } else {
+            handleDBError(res, error);
+        }
+    }
+};
+
+/**
+ * Get paginated tasks (bonus feature)
+ * GET /api/tasks?page=1&limit=10
+ */
+export const getPaginatedTasks = async (req, res) => {
+    try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
+        
+        // Build query
+        const query = {};
+        if (req.query.completed !== undefined) {
+            query.completed = req.query.completed === 'true';
+        }
+        
+        // Execute parallel queries for tasks and count
+        const [tasks, totalCount] = await Promise.all([
+            Task.find(query)
+                .sort('-createdAt')
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            Task.countDocuments(query)
+        ]);
+        
+        const totalPages = Math.ceil(totalCount / limit);
+        
+        res.status(200).json({
+            success: true,
+            data: tasks,
+            pagination: {
+                currentPage: page,
+                totalPages,
+                totalCount,
+                limit,
+                hasNextPage: page < totalPages,
+                hasPreviousPage: page > 1
+            }
+        });
+    } catch (error) {
+        handleDBError(res, error);
     }
 };
 

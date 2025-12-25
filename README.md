@@ -4,7 +4,7 @@
 
 ## Overview
 
-TaskFlow API is a secure RESTful API built with Node.js and Express that serves as the backend for the TaskFlow Lite application. It handles all CRUD operations for tasks through standardized endpoints with proper error handling, validation, and security measures.
+TaskFlow API is a secure RESTful API built with Node.js and Express that serves as the backend for the TaskFlow Lite application. It handles all CRUD operations for tasks through standardized endpoints with proper error handling, validation, and security measures. The API uses MongoDB Atlas (cloud database) with Mongoose ODM for persistent data storage.
 
 ## Features
 
@@ -15,7 +15,10 @@ TaskFlow API is a secure RESTful API built with Node.js and Express that serves 
 - ✅ **Security** - Helmet.js security headers and CORS configuration
 - ✅ **Request Logging** - Morgan HTTP request logger
 - ✅ **Health Check** - Server health monitoring endpoint
-- ✅ **In-Memory Storage** - Temporary data store (ready for database integration)
+- ✅ **MongoDB Integration** - Cloud database with MongoDB Atlas
+- ✅ **Mongoose ODM** - Object Data Modeling with schema validation
+- ✅ **Data Persistence** - Permanent data storage in cloud database
+- ✅ **Advanced Queries** - Text search, pagination, and filtering
 
 ## Project Structure
 
@@ -23,18 +26,22 @@ TaskFlow API is a secure RESTful API built with Node.js and Express that serves 
 taskflow-api/
 ├── server.js                    # Entry point
 ├── package.json                 # Dependencies and scripts
-├── .env                         # Environment variables
+├── .env                         # Environment variables (create from .env.example)
 ├── .env.example                 # Environment variables template
 ├── src/
+│   ├── db/
+│   │   └── connect.js          # MongoDB connection
+│   ├── models/
+│   │   └── Task.js             # Mongoose Task model/schema
 │   ├── routes/
 │   │   └── taskRoutes.js       # Task API endpoints
 │   ├── controllers/
-│   │   └── taskController.js   # Business logic
+│   │   └── taskController.js   # Business logic (MongoDB operations)
 │   ├── middleware/
 │   │   ├── errorHandler.js      # Error handling middleware
 │   │   └── security.js          # Security headers
 │   └── utils/
-│       └── taskUtils.js         # Helper functions
+│       └── taskUtils.js         # Helper functions (legacy)
 └── tests/
     └── TaskFlow_API.postman_collection.json  # Postman test suite
 ```
@@ -43,6 +50,7 @@ taskflow-api/
 
 - Node.js (v14 or higher)
 - npm (comes with Node.js)
+- MongoDB Atlas account (free tier available) - [Sign up here](https://www.mongodb.com/cloud/atlas/register)
 
 ## Installation
 
@@ -56,11 +64,22 @@ taskflow-api/
    npm install
    ```
 
-3. **Set up environment variables:**
-   ```bash
-   cp .env.example .env
+3. **Set up MongoDB Atlas:**
+   - Sign up at [MongoDB Atlas](https://www.mongodb.com/cloud/atlas/register)
+   - Create a free M0 cluster
+   - Create a database user (Database Access → Add New User)
+   - Whitelist your IP address (Network Access → Add IP Address → Add Current IP Address)
+   - Get your connection string (Clusters → Connect → Connect your application)
+   - Copy the connection string
+
+4. **Set up environment variables:**
+   Create a `.env` file in the root directory:
+   ```env
+   PORT=5000
+   NODE_ENV=development
+   MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/taskflow?retryWrites=true&w=majority
    ```
-   Edit `.env` file if needed (default PORT is 5000)
+   Replace `<username>` and `<password>` with your MongoDB Atlas credentials.
 
 ## Running the Server
 
@@ -258,6 +277,9 @@ CLIENT_URL=http://localhost:8080
 - **cors** - Cross-Origin Resource Sharing middleware
 - **morgan** - HTTP request logger middleware
 - **helmet** - Security headers middleware
+- **mongoose** - MongoDB object modeling for Node.js
+- **mongodb** - Official MongoDB driver
+- **dotenv** - Environment variable management
 
 ## Development
 
